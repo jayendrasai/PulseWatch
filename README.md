@@ -206,27 +206,30 @@ All endpoints return a consistent JSON envelope:
 - **7-Day Log Retention:** `CheckLog` documents expire automatically after 7 days (`604800` seconds) via MongoDB TTL indexing; long-term historical reporting would require periodic rollup aggregation.
 
 ---
-
 ## AI Development Experience (Code0)
 
-> **Instructions for Author:** Record 3–5 concise activity logs below describing how you used the **Code0** VS Code extension while building, debugging, or refining PulseWatch.
+During the development of **PulseWatch**, I used the **Code0 (CodeZero)** VS Code extension—specifically its **Code Graph**, **Feature Mapping**, and **Planned Mode** chat—to review architecture, catch edge cases, and refine both backend and frontend workflows.
 
-1. **Activity Log 1 — [Topic / Feature, e.g., Schema & Validator Alignment]**
-   - **Prompt / Goal:** `[Describe what you asked Code0 to do]`
-   - **What Worked / Helped:** `[Note where Code0 accelerated implementation or caught an issue]`
-   - **Manual Adjustments Needed:** `[Note any edits or fixes you made after reviewing Code0's output]`
+1. **Activity Log 1 — Schema & Request Validator Alignment (`Monitor.js` & `monitorValidator.js`)**
+   - **Goal:** Ensure Mongoose schema constraints and Zod request validators enforced identical rules for monitor creation and updates.
+   - **How Code0 Helped:** Used Code0's Code Graph to inspect references between `Monitor.js`, `monitorValidator.js`, and `monitorController.js`, then used Planned Mode to align validation rules for `intervalMinutes` (`1`, `5`, `15`), `timeoutMs` (`1000–15000`), and HTTP/HTTPS URL formatting.
+   - **What I Independently Verified:** Tested `POST /api/monitors` and `PATCH /api/monitors/:id` with invalid protocols (`ftp://example.com`), out-of-range timeouts, and missing required fields via Supertest and manual API calls to confirm structured `400 Bad Request` responses.
+   - **Final Outcome:** Eliminated validation drift between the API layer and database layer, ensuring only valid HTTP/HTTPS endpoints can be saved.
 
-2. **Activity Log 2 — [Topic / Feature, e.g., Ping Error Classification & Timeout Handling]**
-   - **Prompt / Goal:** `[Describe what you asked Code0 to do]`
-   - **What Worked / Helped:** `[Note where Code0 accelerated implementation or caught an issue]`
-   - **Manual Adjustments Needed:** `[Note any edits or fixes you made after reviewing Code0's output]`
+2. **Activity Log 2 — Ping Error Classification & Timeout Handling (`pingService.js`)**
+   - **Goal:** Guarantee that non-2xx HTTP responses, timeouts, and DNS/network failures are captured cleanly as `DOWN` checks without throwing unhandled rejections.
+   - **How Code0 Helped:** Used Code0 in Planned Mode to refine `pingService.js` error classification (`ECONNABORTED`, `ENOTFOUND`, `ECONNREFUSED`) and configure Axios with `validateStatus: () => true` so 4xx/5xx responses are evaluated against `expectedStatus` instead of short-circuiting into the `catch` block.
+   - **What I Independently Verified:** Executed unit tests in `pingService.test.js` using `nock` to simulate `200 OK`, `500 Internal Server Error`, request timeouts, and network errors, confirming accurate `statusCode`, `latencyMs`, and `errorMessage` fields.
+   - **Final Outcome:** `pingService.js` reliably classifies every failure mode and records consistent latency metrics without crashing the `node-cron` scheduler.
 
-3. **Activity Log 3 — [Topic / Feature, e.g., Dashboard UI & Latency Chart Integration]**
-   - **Prompt / Goal:** `[Describe what you asked Code0 to do]`
-   - **What Worked / Helped:** `[Note where Code0 accelerated implementation or caught an issue]`
-   - **Manual Adjustments Needed:** `[Note any edits or fixes you made after reviewing Code0's output]`
+3. **Activity Log 3 — 24h Uptime Aggregation & Dashboard State Sync (`monitorController.js`, `MonitorDetail.jsx`)**
+   - **Goal:** Trace the end-to-end data flow for 24-hour uptime percentage and average latency from MongoDB aggregation to the React detail view and latency chart.
+   - **How Code0 Helped:** Used Code0's Feature Mapping to trace `GET /api/monitors/:id` and `POST /api/monitors/:id/check` across the backend controller and frontend components, identifying an edge case where newly created monitors with zero logs could display `NaN` or empty chart errors.
+   - **What I Independently Verified:** Manually checked the 24-hour uptime percentage and average latency math against raw `CheckLog` records in MongoDB, and verified in the browser that triggering **"Check Now"** updates the status badge, metrics, and Recharts graph immediately without a page reload.
+   - **Final Outcome:** Added safe fallback handling for `PENDING` monitors with no logs and ensured smooth, real-time UI updates after manual checks.
 
-4. **Activity Log 4 — [Topic / Feature, e.g., Supertest & Nock Test Debugging]** *(Optional)*
-   - **Prompt / Goal:** `[Describe what you asked Code0 to do]`
-   - **What Worked / Helped:** `[Note where Code0 accelerated implementation or caught an issue]`
-   - **Manual Adjustments Needed:** `[Note any edits or fixes you made after reviewing Code0's output]`
+4. **Activity Log 4 — Deterministic API Integration Testing (`monitorRoutes.test.js`)**
+   - **Goal:** Build a reliable, offline-capable Jest + Supertest suite covering CRUD operations, validation errors, manual pings, and cascade deletion of logs.
+   - **How Code0 Helped:** Used Code0 to structure the test setup with `mongodb-memory-server` and `nock`, verifying that importing `app.js` independently of `server.js` prevented open handles from the HTTP server and background cron job.
+   - **What I Independently Verified:** Ran `npm test` locally and confirmed all unit and integration tests pass cleanly—including `400` on malformed ObjectIds, `404` on non-existent monitors, and verifying that `DELETE /api/monitors/:id` removes all associated `CheckLog` documents.
+   - **Final Outcome:** Delivered a 100% passing automated test suite with zero external database or live-network flakiness.
